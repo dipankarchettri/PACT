@@ -23,7 +23,7 @@ RUN apt-get update \
         /usr/local/bin/yarn /usr/local/bin/yarnpkg
 ENV NODE_ENV=production
 ENV PORT=5000
-LABEL org.opencontainers.image.source="https://github.com/dipankarchettri/pact"
+LABEL org.opencontainers.image.source="https://github.com/dipankarchettri/PACT"
 COPY --from=server-dependencies /app/node_modules ./node_modules
 COPY --from=server-dependencies /app/server/node_modules ./server/node_modules
 COPY --from=build /app/client/dist ./client/dist

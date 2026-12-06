@@ -101,32 +101,59 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
+      contents: read
       packages: write
     steps:
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        id: release-artifact
         with:
           name: ${{ needs.container.outputs.archive-name }}
           path: ${{ runner.temp }}/pact-release
-      - name: Publish checked image
-        working-directory: ${{ runner.temp }}/pact-release
+          merge-multiple: true
+      - name: Verify and load checked image
+        working-directory: ${{ steps.release-artifact.outputs.download-path }}
+        shell: bash
+        run: |
+          sha256sum --check pact-image.tar.gz.sha256
+          docker load --input pact-image.tar.gz
+          docker image inspect pact:ci >/dev/null
+      - name: Sign in to GitHub Container Registry
         shell: bash
         env:
           GHCR_TOKEN: ${{ github.token }}
         run: |
-          sha256sum --check pact-image.tar.gz.sha256
-          docker load --input pact-image.tar.gz
+          if ! output=$(printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin 2>&1); then
+            printf '::error::GHCR sign-in failed. %s\n' "$(tail -n 1 <<< "$output")"
+            exit 1
+          fi
+      - name: Publish checked image
+        shell: bash
+        run: |
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
           ref="$image:sha-$GITHUB_SHA"
+          log="$RUNNER_TEMP/pact-push.log"
 
-          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          trap 'docker logout ghcr.io >/dev/null' EXIT
+          push_image() {
+            if ! docker push "$1" 2>&1 | tee "$log"; then
+              printf '::error::GHCR rejected the image push. %s\n' "$(tail -n 1 "$log")"
+              return 1
+            fi
+          }
+
           docker tag pact:ci "$ref"
-          docker push "$ref"
+          push_image "$ref"
+          digest=$(sed -nE 's/.*digest: (sha256:[a-f0-9]{64}).*/\1/p' "$log" | tail -n 1)
+          if [[ -z "$digest" ]]; then
+            echo '::error::The registry push did not report a manifest digest.'
+            exit 1
+          fi
 
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
             docker tag pact:ci "$image:$GITHUB_REF_NAME"
-            docker push "$image:$GITHUB_REF_NAME"
+            push_image "$image:$GITHUB_REF_NAME"
           fi
 
-          digest_ref=$(docker image inspect --format '{{index .RepoDigests 0}}' "$ref")
-          printf '### Published image\n\n`%s`\n' "$digest_ref" >> "$GITHUB_STEP_SUMMARY"
+          printf '### Published image\n\n`%s@%s`\n' "$image" "$digest" >> "$GITHUB_STEP_SUMMARY"
+      - name: Sign out of GitHub Container Registry
+        if: always()
+        run: docker logout ghcr.io
