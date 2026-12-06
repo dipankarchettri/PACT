@@ -11,12 +11,13 @@ const { fetchGitHubStats } = require('../services/githubService');
 function startDataWorker() {
     // Schedule: Run every day at 2:00 AM
     // Cron format: minute hour day month dayOfWeek
-    cron.schedule('0 2 * * *', async () => {
+    const task = cron.schedule('0 2 * * *', async () => {
         console.log('Starting scheduled data update...');
         await updateAllStudents();
     });
 
     console.log('Data worker scheduled: Daily at 2:00 AM');
+    return task;
 }
 
 /**

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom'; // ✨ Added Link
+import { useParams, useNavigate } from 'react-router-dom';
 import { studentAPI } from '../lib/apiClient';
 import { Button } from '../components/ui/Button';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../components/ui/Card';
@@ -12,11 +12,13 @@ import TimelineGraph from '../components/TimelineGraph';
 import Logo from '../components/Logo';
 import Badge from '../components/Badge';
 import LoadingScreen from '../components/LoadingScreen';
+import { useAdmin } from '../contexts/AdminContext';
 import { useToast } from '../contexts/ToastContext';
 
 export default function StudentDetail() {
     const { id } = useParams();
     const navigate = useNavigate();
+    const { isAdmin } = useAdmin();
     const { addToast } = useToast();
     const [student, setStudent] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -462,15 +464,17 @@ export default function StudentDetail() {
                 {/* ✨ BOTTOM ACTION BUTTONS WITH SKILL ANALYSIS */}
                 <div className="mt-8 flex flex-col items-center gap-4">
                     <div className="flex flex-wrap gap-3 justify-center">
-                        <Button 
-                            onClick={handleRefresh} 
-                            disabled={refreshing} 
-                            variant="outline" 
-                            className="bg-white/50 backdrop-blur border-slate-200 hover:bg-white transition-all rounded-full shadow-sm"
-                        >
-                            <RefreshCw className={`w-4 h-4 mr-2 ${refreshing ? 'animate-spin' : ''}`} />
-                            {refreshing ? 'Refreshing Data...' : 'Refresh Student Data'}
-                        </Button>
+                        {isAdmin && (
+                            <Button
+                                onClick={handleRefresh}
+                                disabled={refreshing}
+                                variant="outline"
+                                className="bg-white/50 backdrop-blur border-slate-200 hover:bg-white transition-all rounded-full shadow-sm"
+                            >
+                                <RefreshCw className={`w-4 h-4 mr-2 ${refreshing ? 'animate-spin' : ''}`} />
+                                {refreshing ? 'Refreshing Data...' : 'Refresh Student Data'}
+                            </Button>
+                        )}
                         
 
                     </div>

@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Search, User, Save, ArrowLeft, Github, Code2, Linkedin, Phone, CheckCircle, Loader2, Camera } from 'lucide-react';
+import { Search, User, ArrowLeft, Github, Code2, Linkedin, CheckCircle, Loader2, Camera } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { Card, CardHeader, CardTitle, CardContent } from '../components/ui/Card';
@@ -33,15 +33,15 @@ export default function StudentSelfUpdate() {
     const [formData, setFormData] = useState({
         githubUsername: '',
         leetcodeUsername: '',
-        linkedinUrl: '',
-        phoneNumber: ''
+        linkedinUrl: ''
     });
     const [isSaving, setIsSaving] = useState(false);
 
     const [otp, setOtp] = useState('');
     const [isSendingOtp, setIsSendingOtp] = useState(false);
     const [otpSent, setOtpSent] = useState(false);
-    const [verifiedOtp, setVerifiedOtp] = useState(true); // Bypass OTP verification for now
+    const [profileToken, setProfileToken] = useState('');
+    const [isVerifying, setIsVerifying] = useState(false);
 
     // Debounced search
     useEffect(() => {
@@ -69,15 +69,14 @@ export default function StudentSelfUpdate() {
         setFormData({
             githubUsername: student.githubUsername || '',
             leetcodeUsername: student.leetcodeUsername || '',
-            linkedinUrl: student.linkedinUrl || '',
-            phoneNumber: student.phoneNumber || ''
+            linkedinUrl: student.linkedinUrl || ''
         });
         setSearchTerm('');
         setSearchResults([]);
         // Reset OTP state for new selection
         setOtp('');
         setOtpSent(false);
-        setVerifiedOtp(true); // Keep verified true
+        setProfileToken('');
     };
 
     const handleInputChange = (e) => {
@@ -92,36 +91,46 @@ export default function StudentSelfUpdate() {
         if (!selectedStudent) return;
         setIsSendingOtp(true);
         try {
-            const res = await fetch(`/api/students/${selectedStudent._id}/send-otp`, { method: 'POST' });
-            const data = await res.json();
-            
-            if (res.ok) {
-                addToast(data.message, "success");
-                setOtpSent(true);
-            } else {
-                addToast(data.error || "Failed to send OTP", "error");
-            }
+            const { data } = await studentAPI.requestCode(selectedStudent._id);
+            addToast(data.message, 'success');
+            setOtpSent(true);
         } catch (error) {
-            console.error("OTP Error:", error);
-            addToast("Network error. Try again.", "error");
+            addToast(error.response?.data?.error || 'Could not send a verification code', 'error');
         } finally {
             setIsSendingOtp(false);
         }
     };
 
+    const handleVerifyOTP = async () => {
+        if (!/^\d{6}$/.test(otp)) return;
+        setIsVerifying(true);
+        try {
+            const { data } = await studentAPI.verifyCode(selectedStudent._id, otp);
+            setProfileToken(data.token);
+        } catch (error) {
+            addToast(error.response?.data?.error || 'Could not verify the code', 'error');
+        } finally {
+            setIsVerifying(false);
+        }
+    };
+
+    const handleProfileError = (error, fallback) => {
+        if (error.response?.status === 401) {
+            setProfileToken('');
+            setOtp('');
+            setOtpSent(false);
+        }
+        addToast(error.response?.data?.error || fallback, 'error');
+    };
+
     const handleSubmit = async (e) => {
         e.preventDefault();
-        if (!selectedStudent || !verifiedOtp) return; // double check
+        if (!selectedStudent || !profileToken) return;
 
         setIsSaving(true);
         try {
-            // Include OTP in the payload
-            await studentAPI.update(selectedStudent._id, {
-                ...selectedStudent,
-                ...formData,
-                otp // Send OTP for server-side verification
-            });
-            
+            await studentAPI.update(selectedStudent._id, formData, profileToken);
+
             addToast("Profile updated successfully!", "success");
             
             // Short delay before redirecting back to dashboard
@@ -129,8 +138,7 @@ export default function StudentSelfUpdate() {
                 navigate('/');
             }, 1000);
         } catch (error) {
-            console.error("Update failed:", error);
-            addToast(error.response?.data?.message || "Failed to update profile", "error");
+            handleProfileError(error, 'Failed to update profile');
         } finally {
             setIsSaving(false);
         }
@@ -247,7 +255,7 @@ export default function StudentSelfUpdate() {
                             
                             <CardContent className="p-6">
                                 {/* Step 1: Request OTP */}
-                                {!verifiedOtp ? (
+                                {!profileToken ? (
                                     <div className="space-y-6 text-center py-8">
                                         <div className="mx-auto bg-indigo-100 w-16 h-16 rounded-full flex items-center justify-center mb-4">
                                             <div className="text-2xl">🔒</div>
@@ -279,20 +287,16 @@ export default function StudentSelfUpdate() {
                                                         placeholder="Enter 6-digit OTP"
                                                         className="text-center text-2xl tracking-widest h-14"
                                                         maxLength={6}
+                                                        inputMode="numeric"
+                                                        autoComplete="one-time-code"
                                                     />
                                                 </div>
                                                 <Button 
-                                                    onClick={() => {
-                                                        if (otp.length === 6) {
-                                                            setVerifiedOtp(true);
-                                                            addToast("Identity verified! You can now edit your profile.", "success");
-                                                        } else {
-                                                            addToast("Please enter a valid 6-digit OTP", "error");
-                                                        }
-                                                    }}
+                                                    onClick={handleVerifyOTP}
+                                                    disabled={isVerifying || !/^\d{6}$/.test(otp)}
                                                     className="w-full bg-green-600 hover:bg-green-700 text-white"
                                                 >
-                                                    Verify & Proceed
+                                                    {isVerifying ? 'Verifying...' : 'Verify & Proceed'}
                                                 </Button>
                                                 <button 
                                                     onClick={() => setOtpSent(false)}
@@ -324,7 +328,7 @@ export default function StudentSelfUpdate() {
                                                     type="file" 
                                                     id="update-avatar-upload" 
                                                     className="hidden" 
-                                                    accept="image/*"
+                                                    accept="image/png,image/jpeg,image/webp"
                                                     onChange={async (e) => {
                                                         const file = e.target.files[0];
                                                         if (!file) return;
@@ -334,24 +338,14 @@ export default function StudentSelfUpdate() {
                                                             return;
                                                         }
 
-                                                        const formData = new FormData();
-                                                        formData.append('avatar', file);
-
                                                         try {
-                                                            addToast('Uploading image...', 'info');
-                                                            const res = await fetch(`/api/students/${selectedStudent._id}/avatar`, {
-                                                                method: 'POST',
-                                                                body: formData
-                                                            });
-                                                            
-                                                            if (!res.ok) throw new Error('Upload failed');
-                                                            
-                                                            const data = await res.json();
-                                                            setSelectedStudent(prev => ({ ...prev, avatarUrl: data.avatarUrl }));
+                                                            const { data } = await studentAPI.uploadAvatar(selectedStudent._id, file, profileToken);
+                                                            setSelectedStudent(prev => prev?._id === selectedStudent._id ? { ...prev, avatarUrl: data.avatarUrl } : prev);
                                                             addToast('Profile picture updated!', 'success');
                                                         } catch (err) {
-                                                            console.error('Upload failed:', err);
-                                                            addToast('Failed to upload image', 'error');
+                                                            handleProfileError(err, 'Failed to upload image');
+                                                        } finally {
+                                                            e.target.value = '';
                                                         }
                                                     }}
                                                 />
@@ -400,18 +394,6 @@ export default function StudentSelfUpdate() {
                                                     />
                                                 </div>
 
-                                                <div>
-                                                    <label className="flex items-center gap-2 text-sm font-semibold text-slate-700 mb-1.5">
-                                                        <Phone className="w-4 h-4 text-slate-600" /> Phone Number <span className="text-xs font-normal text-slate-400">(Optional)</span>
-                                                    </label>
-                                                    <Input
-                                                        name="phoneNumber"
-                                                        value={formData.phoneNumber}
-                                                        onChange={handleInputChange}
-                                                        placeholder="+91..."
-                                                        className="bg-white"
-                                                    />
-                                                </div>
                                             </div>
 
                                             <div className="pt-4">

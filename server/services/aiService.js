@@ -2,7 +2,7 @@ const axios = require('axios');
 
 const OPENROUTER_API_KEY = process.env.open_router_api || process.env.OPENROUTER_API_KEY;
 
-async function generateSkillAnalysis(studentName, topicBreakdown) {
+async function generateSkillAnalysis(topicBreakdown) {
     if (!OPENROUTER_API_KEY) {
         console.warn('OpenRouter API key missing');
         return "AI analysis unavailable: API key missing.";
@@ -23,7 +23,7 @@ async function generateSkillAnalysis(studentName, topicBreakdown) {
             .join(', ');
 
         const prompt = `
-            Analyze the coding skills of student ${studentName}.
+            Analyze these coding skills.
             Weaknesses: ${topWeaknesses || 'None identified yet'}.
             Strengths: ${topStrengths || 'None identified yet'}.
             
@@ -39,6 +39,7 @@ async function generateSkillAnalysis(studentName, topicBreakdown) {
                 { "role": "user", "content": prompt }
             ]
         }, {
+            timeout: 12_000,
             headers: {
                 "Authorization": `Bearer ${OPENROUTER_API_KEY}`,
                 "Content-Type": "application/json"
@@ -86,6 +87,7 @@ async function generateAIRecommendations(weakTopics) {
             ],
             "response_format": { "type": "json_object" }
         }, {
+            timeout: 12_000,
             headers: {
                 "Authorization": `Bearer ${OPENROUTER_API_KEY}`,
                 "Content-Type": "application/json"

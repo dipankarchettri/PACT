@@ -1,15 +1,12 @@
 const { Resend } = require('resend');
 
-// Initialize Resend with API Key
-// NOTE: User must add RESEND_API_KEY to environment variables
-const resend = new Resend(process.env.RESEND_API_KEY);
+let resend;
 
 const sendOTP = async (toEmail, otp) => {
     try {
-        console.log(`Attempting to send OTP email to ${toEmail} via Resend...`);
-        
+        resend ??= new Resend(process.env.RESEND_API_KEY);
         const { data, error } = await resend.emails.send({
-            from: 'PACT Admin <onboarding@resend.dev>', // Default testing domain. User should verify their own domain for production.
+            from: process.env.OTP_FROM_EMAIL,
             to: [toEmail],
             subject: 'PACT Profile Update Verification Code',
             html: `
@@ -27,14 +24,14 @@ const sendOTP = async (toEmail, otp) => {
         });
 
         if (error) {
-            console.error('Resend API Error:', error);
+            console.error('Resend could not send the verification message:', error.name);
             return false;
         }
 
         console.log('OTP sent successfully via Resend. ID:', data.id);
         return true;
     } catch (err) {
-        console.error('Error sending email with Resend:', err);
+        console.error('Error sending email with Resend:', err.name);
         return false;
     }
 };

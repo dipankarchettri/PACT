@@ -1,12 +1,11 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { 
-    Users, 
-    Upload, 
-    Plus, 
-    Lock, 
-    ArrowLeft, 
+import {
+    Users,
+    Upload,
+    Plus,
+    ArrowLeft,
     LogOut,
     Shield,
     Settings
@@ -16,6 +15,35 @@ import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../components/ui/Card';
 import Logo from '../components/Logo';
+
+const itemVariants = {
+    hidden: { y: 20, opacity: 0 },
+    visible: {
+        y: 0,
+        opacity: 1,
+        transition: { type: 'spring', stiffness: 100 }
+    }
+};
+
+const ControlCard = ({ title, description, icon: Icon, colorClass, bgClass, onClick }) => (
+    <motion.div variants={itemVariants} whileHover={{ scale: 1.02 }} className="h-full">
+        <Card
+            className="glass-card cursor-pointer hover:shadow-lg transition-all h-full border-slate-200"
+            onClick={onClick}
+        >
+            <CardContent className="p-6 flex flex-col items-center text-center gap-4 h-full justify-center">
+                <div className={`p-4 rounded-2xl ${bgClass} shadow-inner`}>
+                    <Icon className={`w-8 h-8 ${colorClass}`} />
+                </div>
+                <div>
+                    <h3 className="text-lg font-bold text-slate-800 mb-1">{title}</h3>
+                    <p className="text-sm text-slate-500 font-medium">{description}</p>
+                </div>
+            </CardContent>
+        </Card>
+    </motion.div>
+);
+
 
 export default function AdminDashboard() {
     const navigate = useNavigate();
@@ -36,34 +64,7 @@ export default function AdminDashboard() {
         }
     };
 
-    const itemVariants = {
-        hidden: { y: 20, opacity: 0 },
-        visible: {
-            y: 0,
-            opacity: 1,
-            transition: { type: 'spring', stiffness: 100 }
-        }
-    };
-
-    // Control Card Component
-    const ControlCard = ({ title, description, icon: Icon, colorClass, bgClass, onClick }) => (
-        <motion.div variants={itemVariants} whileHover={{ scale: 1.02 }} className="h-full">
-            <Card 
-                className="glass-card cursor-pointer hover:shadow-lg transition-all h-full border-slate-200"
-                onClick={onClick}
-            >
-                <CardContent className="p-6 flex flex-col items-center text-center gap-4 h-full justify-center">
-                    <div className={`p-4 rounded-2xl ${bgClass} shadow-inner`}>
-                        <Icon className={`w-8 h-8 ${colorClass}`} />
-                    </div>
-                    <div>
-                        <h3 className="text-lg font-bold text-slate-800 mb-1">{title}</h3>
-                        <p className="text-sm text-slate-500 font-medium">{description}</p>
-                    </div>
-                </CardContent>
-            </Card>
-        </motion.div>
-    );
+    if (isAdmin === null) return null;
 
     if (!isAdmin) {
         return (
@@ -141,9 +142,9 @@ export default function AdminDashboard() {
                             <ArrowLeft className="w-4 h-4 mr-2" />
                             Back to Home
                         </Button>
-                        <Button 
-                            variant="outline" 
-                            onClick={logout} 
+                        <Button
+                            variant="outline"
+                            onClick={logout}
                             className="border-red-100 text-red-600 hover:bg-red-50 hover:text-red-700 bg-white/50"
                         >
                             <LogOut className="w-4 h-4 mr-2" />

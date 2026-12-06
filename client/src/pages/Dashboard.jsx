@@ -3,18 +3,19 @@ import { useNavigate } from 'react-router-dom';
 import { studentAPI } from '../lib/apiClient';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../components/ui/Card';
-import { Search, MoreVertical, Trophy, Users, Code2, Github, Download, Plus, Edit, Upload, RefreshCw, Zap, Flame, Medal } from 'lucide-react';
+import { Card, CardContent } from '../components/ui/Card';
+import { Search, Trophy, Code2, Github, Download, Edit, RefreshCw, Zap, Flame, Medal } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, CartesianGrid } from 'recharts';
 import TimelineGraph from '../components/TimelineGraph';
-import Logo from '../components/Logo';
 import { motion } from 'framer-motion';
 import LoadingScreen from '../components/LoadingScreen';
 import Navbar from '../components/Navbar';
+import { useAdmin } from '../contexts/AdminContext';
 import { useToast } from '../contexts/ToastContext';
 
 export default function Dashboard() {
     const navigate = useNavigate();
+    const { isAdmin } = useAdmin();
     const { addToast } = useToast();
 
     // Core Data State
@@ -114,7 +115,7 @@ export default function Dashboard() {
             } catch (e) { console.error('Error parsing GH calendar', e); }
         });
 
-        const getTop = (key, labelKey) => {
+        const getTop = (key) => {
             const sorted = [...data].sort((a, b) => {
                 const valA = key.split('.').reduce((o, i) => o[i], a) || 0;
                 const valB = key.split('.').reduce((o, i) => o[i], b) || 0;
@@ -165,19 +166,6 @@ export default function Dashboard() {
             champions,
             top3Ids
         });
-    };
-
-    // ... handleAdminLogin, handleSearch, useEffect, exportToCSV ...
-    const handleAdminLogin = (e) => {
-        e.preventDefault();
-        if (password === import.meta.env.VITE_ADMIN_PASSWORD) {
-            setIsAdmin(true);
-            setShowLoginModal(false);
-            setPassword('');
-            setLoginError('');
-        } else {
-            setLoginError('Incorrect password');
-        }
     };
 
     const handleSearch = (e) => {
@@ -581,15 +569,17 @@ export default function Dashboard() {
                                 </select>
                             </div>
                             <div className="flex flex-wrap gap-2">
-                                <Button
-                                    variant="outline"
-                                    onClick={handleRefreshData}
-                                    disabled={refreshing}
-                                    className="rounded-full border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-50 h-8 px-3 text-xs md:h-10 md:px-4 md:text-sm"
-                                >
-                                    <RefreshCw className={`w-3 h-3 mr-1.5 md:w-4 md:h-4 md:mr-2 ${refreshing ? 'animate-spin' : ''}`} />
-                                    {refreshing ? 'Refreshing...' : 'Refresh Data'}
-                                </Button>
+                                {isAdmin && (
+                                    <Button
+                                        variant="outline"
+                                        onClick={handleRefreshData}
+                                        disabled={refreshing}
+                                        className="rounded-full border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-50 h-8 px-3 text-xs md:h-10 md:px-4 md:text-sm"
+                                    >
+                                        <RefreshCw className={`w-3 h-3 mr-1.5 md:w-4 md:h-4 md:mr-2 ${refreshing ? 'animate-spin' : ''}`} />
+                                        {refreshing ? 'Refreshing...' : 'Refresh Data'}
+                                    </Button>
+                                )}
                                 <Button variant="outline" onClick={exportToCSV} className="rounded-full border-slate-200 text-slate-600 hover:bg-slate-50 h-8 px-3 text-xs md:h-10 md:px-4 md:text-sm">
                                     <Download className="w-3 h-3 mr-1.5 md:w-4 md:h-4 md:mr-2" /> CSV
                                 </Button>

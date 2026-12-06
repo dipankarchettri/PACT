@@ -15,6 +15,7 @@ export default function StudentForm() {
     const [formData, setFormData] = useState({
         name: '',
         usn: '',
+        email: '',
         section: '',
         batch: new Date().getFullYear(),
         githubUsername: '',
@@ -36,8 +37,7 @@ export default function StudentForm() {
         setErrors([]);
 
         try {
-            const response = await studentAPI.create(formData);
-            console.log('Student created:', response.data);
+            await studentAPI.create(formData);
             navigate('/');
         } catch (error) {
             console.error('Error creating student:', error);
@@ -141,6 +141,20 @@ export default function StudentForm() {
                                         onChange={handleChange}
                                         required
                                         placeholder="1MS21CS001"
+                                        className="bg-white border-2 border-slate-300 focus:border-violet-600 focus:ring-violet-200"
+                                    />
+                                </div>
+
+                                <div>
+                                    <label htmlFor="student-email" className="block text-sm font-medium mb-1.5 text-slate-700">
+                                        Email for profile verification
+                                    </label>
+                                    <Input
+                                        id="student-email"
+                                        name="email"
+                                        type="email"
+                                        value={formData.email}
+                                        onChange={handleChange}
                                         className="bg-white border-2 border-slate-300 focus:border-violet-600 focus:ring-violet-200"
                                     />
                                 </div>

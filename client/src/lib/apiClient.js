@@ -4,33 +4,15 @@ const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
 
 const apiClient = axios.create({
     baseURL: API_BASE_URL,
-    headers: {
-        'Content-Type': 'application/json'
-    },
-    timeout: 30000 // 30 seconds
+    headers: { 'X-Pact-Request': '1' },
+    timeout: 30_000
 });
 
-// Request interceptor
-apiClient.interceptors.request.use(
-    (config) => {
-        console.log(`API Request: ${config.method?.toUpperCase()} ${config.url}`);
-        return config;
-    },
-    (error) => {
-        return Promise.reject(error);
-    }
-);
-
-// Response interceptor
-apiClient.interceptors.response.use(
-    (response) => {
-        return response;
-    },
-    (error) => {
-        console.error('API Error:', error.response?.data || error.message);
-        return Promise.reject(error);
-    }
-);
+export const adminAPI = {
+    session: (signal) => apiClient.get('/admin/session', { signal }),
+    login: (password) => apiClient.post('/admin/session', { password }),
+    logout: () => apiClient.delete('/admin/session')
+};
 
 // Student API methods
 export const studentAPI = {
@@ -50,8 +32,19 @@ export const studentAPI = {
     },
 
     // Update student
-    update: (id, studentData) => {
-        return apiClient.put(`/students/${id}`, studentData);
+    update: (id, studentData, token) => {
+        const headers = token ? { Authorization: 'Bearer ' + token } : undefined;
+        return apiClient.put(`/students/${id}`, studentData, { headers });
+    },
+
+    requestCode: (id) => apiClient.post(`/students/${id}/send-otp`),
+    verifyCode: (id, code) => apiClient.post(`/students/${id}/verify-otp`, { code }),
+    uploadAvatar: (id, file, token) => {
+        const data = new FormData();
+        data.append('avatar', file);
+        return apiClient.post(`/students/${id}/avatar`, data, {
+            headers: { Authorization: 'Bearer ' + token }
+        });
     },
 
     // Delete student

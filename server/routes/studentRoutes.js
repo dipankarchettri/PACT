@@ -1,8 +1,33 @@
 const express = require('express');
 const router = express.Router();
+const mongoose = require('mongoose');
+const { isAdmin, requireAdmin, requireProfileEditor, limitRequests } = require('../middleware/access');
+const { requestCode, verifyCode } = require('./studentVerification');
 const Student = require('../models/Student');
 const { fetchLeetCodeStats, verifyLeetCodeUsername } = require('../services/leetcodeService');
 const { fetchGitHubStats, verifyGitHubUsername } = require('../services/githubService');
+
+const profileFields = ['githubUsername', 'leetcodeUsername', 'linkedinUrl'];
+const adminFields = ['name', 'usn', 'section', 'batch', 'email', ...profileFields];
+
+router.param('id', (req, res, next, id) => {
+    if (!mongoose.isObjectIdOrHexString(id) || id !== id.toLowerCase()) {
+        return res.status(400).json({ error: 'Invalid student ID' });
+    }
+    next();
+});
+
+function editableFields(body, fields) {
+    const values = Object.fromEntries(fields.filter(field => Object.hasOwn(body, field)).map(field => [field, body[field]]));
+    if (typeof values.email === 'string') values.email = values.email.trim();
+    return values;
+}
+
+function studentFilter(req) {
+    const filter = { _id: req.params.id };
+    if (req.studentSession) filter.email = req.studentSession.email;
+    return filter;
+}
 
 /**
  * GET /api/students
@@ -10,50 +35,33 @@ const { fetchGitHubStats, verifyGitHubUsername } = require('../services/githubSe
  */
 router.get('/', async (req, res) => {
     try {
-        const { batch, section, search, trackedOnly } = req.query;
-        let query = {};
+        const { batch, section, search, trackedOnly, admin } = req.query;
+        if (admin === 'true' && !isAdmin(req)) {
+            return res.status(401).json({ error: 'Admin sign-in required' });
+        }
+        if ([batch, section, search].some(value => value !== undefined && typeof value !== 'string')
+            || (batch && !/^\d{4}$/.test(batch)) || (search && search.length > 100)) {
+            return res.status(400).json({ error: 'Invalid student filters' });
+        }
 
-        // Debug logging
-        // require('fs').appendFileSync('debug.log', `Query params: ${JSON.stringify(req.query)}\n`);
-
-        if (batch) query.batch = parseInt(batch);
-        if (section) query.section = section;
-
-        // Filter for students with at least one platform username if trackedOnly is requested
+        const filters = [];
+        if (batch) filters.push({ batch: Number(batch) });
+        if (section) filters.push({ section });
         if (trackedOnly === 'true') {
-            query.$or = [
-                { githubUsername: { $exists: true, $gt: '' } },
-                { leetcodeUsername: { $exists: true, $gt: '' } }
-            ];
-        }
-
-        // console.log('GET /students query:', JSON.stringify(query, null, 2)); // Debug log
-        // require('fs').appendFileSync('debug.log', `Mongo Query: ${JSON.stringify(query)}\n`);
-
-        if (search) {
-            // If we already have an $or from trackedOnly, we need to combine it with search
-            // This is complex in mongo simple queries. 
-            // We need to use $and if query.$or already exists
-            const searchQuery = {
+            filters.push({
                 $or: [
-                    { name: { $regex: search, $options: 'i' } },
-                    { usn: { $regex: search, $options: 'i' } }
+                    { githubUsername: { $type: 'string', $gt: '' } },
+                    { leetcodeUsername: { $type: 'string', $gt: '' } }
                 ]
-            };
-
-            if (query.$or) {
-                query = { $and: [query, searchQuery] };
-            } else {
-                query.$or = searchQuery.$or;
-            }
+            });
+        }
+        if (search) {
+            const term = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            filters.push({ $or: [{ name: { $regex: term, $options: 'i' } }, { usn: { $regex: term, $options: 'i' } }] });
         }
 
-        let studentsQuery = Student.find(query).sort({ performanceScore: -1 });
-
-        // If admin request, include email
-        if (req.query.admin === 'true') {
-            studentsQuery = studentsQuery.select('+email');
-        }
+        const studentsQuery = Student.find(filters.length ? { $and: filters } : {}).sort({ performanceScore: -1 });
+        if (admin === 'true') studentsQuery.select('+email');
 
         const students = await studentsQuery;
         res.json(students);
@@ -69,7 +77,7 @@ router.get('/', async (req, res) => {
  */
 router.get('/:id', async (req, res) => {
     try {
-        const student = await Student.findById(req.params.id).select('+email');
+        const student = await Student.findById(req.params.id);
 
         if (!student) {
             return res.status(404).json({ error: 'Student not found' });
@@ -82,63 +90,17 @@ router.get('/:id', async (req, res) => {
     }
 });
 
-/**
- * POST /api/students/:id/send-otp
- * Generate and email OTP to the student
- */
-router.post('/:id/send-otp', async (req, res) => {
-    try {
-        const student = await Student.findById(req.params.id).select('+email');
-        if (!student) return res.status(404).json({ error: 'Student not found' });
-
-        if (!student.email) {
-            return res.status(400).json({ error: 'No email found for this student. Contact admin.' });
-        }
-
-        // Generate 6-digit OTP
-        const otp = Math.floor(100000 + Math.random() * 900000).toString();
-        
-        // Hash OTP for storage (simple SHA256 for speed)
-        const crypto = require('crypto');
-        const hashedOtp = crypto.createHash('sha256').update(otp).digest('hex');
-
-        // Save to DB (expires in 10 mins)
-        student.otp = hashedOtp;
-        student.otpExpires = Date.now() + 10 * 60 * 1000;
-        await student.save();
-
-        // Send Email
-        const { sendOTP } = require('../services/emailService');
-        const emailSent = await sendOTP(student.email, otp);
-
-        if (emailSent) {
-            res.json({ message: `OTP sent to ${student.email.replace(/(.{2})(.*)(@.*)/, '$1***$3')}` });
-        } else {
-            res.status(500).json({ error: 'Failed to send email' });
-        }
-    } catch (error) {
-        console.error('Error sending OTP:', error);
-        res.status(500).json({ error: 'Internal server error' });
-    }
-});
+router.post('/:id/send-otp', limitRequests('otp-send', 20, 10 * 60_000), requestCode);
+router.post('/:id/verify-otp', limitRequests('otp-verify', 40, 10 * 60_000), verifyCode);
 
 /**
  * POST /api/students
  * Create new student with username validation
  */
-router.post('/', async (req, res) => {
+router.post('/', requireAdmin, async (req, res) => {
     try {
-        const {
-            name,
-            usn,
-            section,
-            batch,
-            githubUsername,
-            leetcodeUsername,
-            linkedinUrl
-        } = req.body;
-
-        // Validate required fields
+        const fields = editableFields(req.body || {}, adminFields);
+        const { name, usn, section, batch, githubUsername, leetcodeUsername } = fields;
         if (!name || !usn || !section || !batch) {
             return res.status(400).json({ error: 'Missing required fields' });
         }
@@ -170,15 +132,8 @@ router.post('/', async (req, res) => {
         }
 
         // Create new student
-        const student = new Student({
-            name,
-            usn,
-            section,
-            batch,
-            githubUsername,
-            leetcodeUsername,
-            linkedinUrl
-        });
+        if (fields.email === null || fields.email === '') delete fields.email;
+        const student = new Student(fields);
 
         await student.save();
 
@@ -187,14 +142,17 @@ router.post('/', async (req, res) => {
             console.error('Error fetching initial data:', err);
         });
 
-        res.status(201).json(student);
+        const response = student.toObject();
+        delete response.email;
+        res.status(201).json(response);
     } catch (error) {
-        console.error('Error creating student:', error);
+        console.error('Could not create student:', error.name);
 
         if (error.code === 11000) {
-            return res.status(400).json({ error: 'USN already exists' });
+            return res.status(409).json({ error: 'This USN or email is already registered' });
         }
 
+        if (error.name === 'ValidationError') return res.status(400).json({ error: 'Invalid student information' });
         res.status(500).json({ error: 'Failed to create student' });
     }
 });
@@ -203,9 +161,13 @@ router.post('/', async (req, res) => {
  * PUT /api/students/:id
  * Update student information
  */
-router.put('/:id', async (req, res) => {
+router.put('/:id', requireProfileEditor, async (req, res) => {
     try {
-        const { githubUsername, leetcodeUsername } = req.body;
+        const fields = editableFields(req.body || {}, req.studentSession ? profileFields : adminFields);
+        if (!Object.keys(fields).length) {
+            return res.status(400).json({ error: 'No editable fields provided' });
+        }
+        const { githubUsername, leetcodeUsername } = fields;
 
         // Verify platform usernames if they are being updated
         const validationErrors = [];
@@ -233,9 +195,18 @@ router.put('/:id', async (req, res) => {
             });
         }
 
-        const student = await Student.findByIdAndUpdate(
-            req.params.id,
-            req.body,
+        const update = { $set: fields };
+        if (Object.hasOwn(fields, 'email')) {
+            update.$unset = { otp: '', otpExpires: '', otpRequestedAt: '', otpAttemptsLeft: '' };
+            if (!fields.email) {
+                delete fields.email;
+                update.$unset.email = '';
+            }
+        }
+
+        const student = await Student.findOneAndUpdate(
+            studentFilter(req),
+            update,
             { new: true, runValidators: true }
         );
 
@@ -252,12 +223,15 @@ router.put('/:id', async (req, res) => {
 
         res.json(student);
     } catch (error) {
-        console.error('Error updating student:', error);
+        console.error('Could not update student:', error.name);
 
         if (error.code === 11000) {
-            return res.status(400).json({ error: 'USN already exists' });
+            return res.status(409).json({ error: 'This USN or email is already registered' });
         }
 
+        if (error.name === 'ValidationError' || error.name === 'CastError') {
+            return res.status(400).json({ error: 'Invalid student information' });
+        }
         res.status(500).json({ error: 'Failed to update student' });
     }
 });
@@ -266,7 +240,7 @@ router.put('/:id', async (req, res) => {
  * DELETE /api/students/:id
  * Delete student
  */
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', requireAdmin, async (req, res) => {
     try {
         const student = await Student.findByIdAndDelete(req.params.id);
 
@@ -285,7 +259,7 @@ router.delete('/:id', async (req, res) => {
  * POST /api/students/refresh-all
  * Trigger data refresh for all tracked students
  */
-router.post('/refresh-all', async (req, res) => {
+router.post('/refresh-all', requireAdmin, limitRequests('refresh-all', 2, 60_000), async (req, res) => {
     try {
         // Find all students with at least one linked account
         const students = await Student.find({
@@ -300,7 +274,6 @@ router.post('/refresh-all', async (req, res) => {
         // Process in batches to avoid overwhelming APIs
         const BATCH_SIZE = 5;
         let successCount = 0;
-        let diffs = 0;
 
         for (let i = 0; i < students.length; i += BATCH_SIZE) {
             const batch = students.slice(i, i + BATCH_SIZE);
@@ -329,7 +302,7 @@ router.post('/refresh-all', async (req, res) => {
  * POST /api/students/:id/refresh
  * Manually trigger data refresh for a student
  */
-router.post('/:id/refresh', async (req, res) => {
+router.post('/:id/refresh', requireAdmin, limitRequests('refresh', 20, 60_000), async (req, res) => {
     try {
         const student = await Student.findById(req.params.id);
 
@@ -354,44 +327,27 @@ const multer = require('multer');
 // Configure Multer for memory storage
 const upload = multer({
     storage: multer.memoryStorage(),
-    limits: {
-        fileSize: 5 * 1024 * 1024, // 5MB limit
-    },
-    fileFilter: (req, file, cb) => {
-        if (file.mimetype.startsWith('image/')) {
-            cb(null, true);
-        } else {
-            cb(new Error('Only images are allowed'));
-        }
-    }
+    limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 0 }
 });
 
-/**
- * POST /api/students/:id/avatar
- * Upload student profile picture
- */
-router.post('/:id/avatar', upload.single('avatar'), async (req, res) => {
+function imageType(buffer) {
+    if (buffer.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))) return 'image/png';
+    if (buffer.subarray(0, 3).equals(Buffer.from('ffd8ff', 'hex'))) return 'image/jpeg';
+    if (buffer.toString('ascii', 0, 4) === 'RIFF' && buffer.toString('ascii', 8, 12) === 'WEBP') return 'image/webp';
+    return null;
+}
+
+router.post('/:id/avatar', requireProfileEditor, limitRequests('avatar', 10, 60_000), upload.single('avatar'), async (req, res, next) => {
     try {
-        if (!req.file) {
-            return res.status(400).json({ error: 'No file uploaded' });
-        }
+        const mimeType = req.file && imageType(req.file.buffer);
+        if (!mimeType) return res.status(400).json({ error: 'Choose a PNG, JPEG, or WebP image' });
 
-        const student = await Student.findById(req.params.id);
-        if (!student) {
-            return res.status(404).json({ error: 'Student not found' });
-        }
-
-        // Convert buffer to Base64
-        const b64 = Buffer.from(req.file.buffer).toString('base64');
-        const mimeType = req.file.mimetype;
-        student.avatarUrl = `data:${mimeType};base64,${b64}`;
-        
-        await student.save();
-        
-        res.json({ message: 'Avatar updated successfully', avatarUrl: student.avatarUrl });
+        const avatarUrl = 'data:' + mimeType + ';base64,' + req.file.buffer.toString('base64');
+        const result = await Student.updateOne(studentFilter(req), { $set: { avatarUrl } });
+        if (!result.matchedCount) return res.status(404).json({ error: 'Student not found' });
+        res.json({ message: 'Avatar updated successfully', avatarUrl });
     } catch (error) {
-        console.error('Error uploading avatar:', error);
-        res.status(500).json({ error: 'Failed to upload avatar' });
+        next(error);
     }
 });
 

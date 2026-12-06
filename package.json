@@ -12,6 +12,7 @@
     "dev": "concurrently \"npm run dev:server\" \"npm run dev:client\"",
     "dev:server": "cd server && npm run dev",
     "dev:client": "cd client && npm run dev",
+    "test": "npm test --workspace server",
     "build": "cd client && npm run build",
     "start": "cd server && npm start"
   },

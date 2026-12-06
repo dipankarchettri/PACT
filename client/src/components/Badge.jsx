@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import { useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Medal, Flame, GitMerge, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -50,7 +50,7 @@ const BADGE_CONFIG = {
  * Universal Badge Component
  * Handles internal PACT badges (via 'type') AND external badges (via 'name', 'icon', 'platform')
  */
-export default function Badge({ type, name, icon, platform, size = 'md' }) {
+export default function Badge({ type, name, icon, platform }) {
     const [isOpen, setIsOpen] = useState(false);
     const [isHovered, setIsHovered] = useState(false);
     const [tooltipPos, setTooltipPos] = useState({ top: 0, left: 0 });

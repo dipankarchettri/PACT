@@ -1,13 +1,11 @@
-import { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useState } from 'react';
+import { motion } from 'framer-motion';
 import { useDropzone } from 'react-dropzone';
 import Papa from 'papaparse';
 import { useNavigate } from 'react-router-dom';
 import {
     Upload,
     FileText,
-    Lock,
-    X,
     Save,
     CheckCircle,
     AlertCircle,
@@ -16,29 +14,22 @@ import {
 import Logo from '../components/Logo';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../components/ui/Card';
+import { Card, CardContent } from '../components/ui/Card';
 import { studentAPI } from '../lib/apiClient';
 import { useToast } from '../contexts/ToastContext';
 
-import { useAdmin } from '../contexts/AdminContext';
 
 export default function BulkImport() {
     const navigate = useNavigate();
-    const { isAdmin } = useAdmin();
     const { addToast } = useToast();
-    
-    // Redirect if not admin
-    useEffect(() => {
-        if (!isAdmin) {
-            navigate('/admin');
-        }
-    }, [isAdmin, navigate]);
-
     const [file, setFile] = useState(null);
+    const [parsedData, setParsedData] = useState([]);
+    const [importing, setImporting] = useState(false);
 
     // File Upload Logic
     const onDrop = (acceptedFiles) => {
         const file = acceptedFiles[0];
+        if (!file) return;
         setFile(file);
 
         Papa.parse(file, {
@@ -94,7 +85,6 @@ export default function BulkImport() {
                 name: student.name,
                 usn: student.usn,
                 email: student.email,
-                phoneNumber: student.phoneNumber,
                 section: student.section,
                 batch: parseInt(student.batch),
                 githubUsername: student.githubUsername,

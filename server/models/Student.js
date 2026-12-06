@@ -43,12 +43,14 @@ const studentSchema = new mongoose.Schema({
     linkedinUrl: {
         type: String,
         trim: true,
-        default: null
+        default: null,
+        match: /^https:\/\/(?:[a-z0-9-]+\.)?linkedin\.com\/in\/[a-z0-9_%.-]+\/?(?:[?#].*)?$/i
     },
     email: {
         type: String,
         trim: true,
         lowercase: true,
+        match: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
         unique: true,
         sparse: true, // Allow nulls/duplicates for nulls
         select: false // Don't return by default for privacy
@@ -59,6 +61,15 @@ const studentSchema = new mongoose.Schema({
     },
     otpExpires: {
         type: Date,
+        select: false
+    },
+
+    otpRequestedAt: {
+        type: Date,
+        select: false
+    },
+    otpAttemptsLeft: {
+        type: Number,
         select: false
     },
 

@@ -5,7 +5,6 @@ import {
     Save,
     Search,
     ArrowLeft,
-    Lock,
     CheckCircle,
     AlertCircle,
     Loader2,
@@ -15,27 +14,19 @@ import {
 } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../components/ui/Card';
 import { studentAPI } from '../lib/apiClient';
 import Logo from '../components/Logo';
 import LoadingScreen from '../components/LoadingScreen';
 import { useToast } from '../contexts/ToastContext';
 
-import { useAdmin } from '../contexts/AdminContext';
 
 export default function AdminStudentManager() {
     const navigate = useNavigate();
-    const { isAdmin } = useAdmin();
     const { addToast } = useToast();
     
-    // Redirect if not admin
     useEffect(() => {
-        if (!isAdmin) {
-            navigate('/admin');
-        } else {
-            fetchStudents();
-        }
-    }, [isAdmin, navigate]);
+        fetchStudents();
+    }, []);
 
     const [students, setStudents] = useState([]);
     const [loading, setLoading] = useState(false);

@@ -3,7 +3,13 @@ const express = require('express');
 const router = express.Router();
 const Student = require('../models/Student');
 const { generateSkillAnalysis, generateAIRecommendations } = require('../services/aiService');
-const axios = require('axios');
+const mongoose = require('mongoose');
+const { limitRequests } = require('../middleware/access');
+
+router.param('studentId', (req, res, next, id) => {
+    if (!mongoose.isObjectIdOrHexString(id)) return res.status(400).json({ error: 'Invalid student ID' });
+    next();
+});
 
 // LeetCode topic tags mapping
 const LEETCODE_TOPICS = {
@@ -284,12 +290,12 @@ router.get('/:studentId', async (req, res) => {
     });
   } catch (error) {
     console.error('Error in skill analysis:', error);
-    res.status(500).json({ message: 'Failed', error: error.message });
+    res.status(500).json({ message: 'Failed' });
   }
 });
 
 // GET /api/skill-analysis/:studentId/ai - Get SLOW AI Insights
-router.get('/:studentId/ai', async (req, res) => {
+router.get('/:studentId/ai', limitRequests('ai-analysis', 10, 60_000), async (req, res) => {
     try {
         const student = await Student.findById(req.params.studentId);
         if (!student) return res.status(404).json({ message: 'Student not found' });
@@ -308,7 +314,7 @@ router.get('/:studentId/ai', async (req, res) => {
 
         let aiAnalysis = null;
         try {
-            aiAnalysis = await generateSkillAnalysis(student.name, stats.topicBreakdown);
+            aiAnalysis = await generateSkillAnalysis(stats.topicBreakdown);
         } catch (e) {
             console.error("AI Analysis error:", e.message);
         }
@@ -320,7 +326,7 @@ router.get('/:studentId/ai', async (req, res) => {
 
     } catch (error) {
         console.error('Error in AI analysis:', error);
-        res.status(500).json({ message: 'Failed AI', error: error.message });
+        res.status(500).json({ message: 'Failed AI' });
     }
 });
 
@@ -332,7 +338,7 @@ router.post('/:studentId/refresh', async (req, res) => {
     res.json({ message: 'Analysis refreshed successfully', timestamp: new Date() });
   } catch (error) {
     console.error('Error refreshing analysis:', error);
-    res.status(500).json({ message: 'Failed to refresh analysis', error: error.message });
+    res.status(500).json({ message: 'Failed to refresh analysis' });
   }
 });
 
@@ -354,7 +360,7 @@ router.get('/:studentId/learning-path', async (req, res) => {
     res.json(learningPath);
   } catch (error) {
     console.error('Error generating learning path:', error);
-    res.status(500).json({ message: 'Failed to generate learning path', error: error.message });
+    res.status(500).json({ message: 'Failed to generate learning path' });
   }
 });
 

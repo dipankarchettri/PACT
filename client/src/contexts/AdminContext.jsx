@@ -1,36 +1,41 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import { createContext, useContext, useState, useEffect } from 'react';
+import { adminAPI } from '../lib/apiClient';
 import { useToast } from './ToastContext';
 
 const AdminContext = createContext(null);
 
 export const AdminProvider = ({ children }) => {
-    const [isAdmin, setIsAdmin] = useState(false);
+    const [isAdmin, setIsAdmin] = useState(null);
     const { addToast } = useToast();
 
-    // Optional: Persist admin state to session storage to survive refreshes
     useEffect(() => {
-        const persisted = sessionStorage.getItem('pact_admin_auth');
-        if (persisted === 'true') {
-            setIsAdmin(true);
-        }
+        const controller = new AbortController();
+        adminAPI.session(controller.signal)
+            .then(({ data }) => setIsAdmin(data.authenticated))
+            .catch(() => {
+                if (!controller.signal.aborted) setIsAdmin(false);
+            });
+        return () => controller.abort();
     }, []);
 
-    const login = (password) => {
-        if (password === import.meta.env.VITE_ADMIN_PASSWORD) {
+    const login = async (password) => {
+        try {
+            await adminAPI.login(password);
             setIsAdmin(true);
-            sessionStorage.setItem('pact_admin_auth', 'true');
             addToast('Welcome back, Admin', 'success');
-            return true;
-        } else {
-            addToast('Incorrect password', 'error');
-            return false;
+        } catch (error) {
+            addToast(error.response?.data?.error || 'Could not sign in', 'error');
         }
     };
 
-    const logout = () => {
-        setIsAdmin(false);
-        sessionStorage.removeItem('pact_admin_auth');
-        addToast('Logged out successfully', 'info');
+    const logout = async () => {
+        try {
+            await adminAPI.logout();
+            setIsAdmin(false);
+            addToast('Logged out successfully', 'info');
+        } catch {
+            addToast('Could not sign out. Try again.', 'error');
+        }
     };
 
     return (
@@ -42,8 +47,6 @@ export const AdminProvider = ({ children }) => {
 
 export const useAdmin = () => {
     const context = useContext(AdminContext);
-    if (!context) {
-        throw new Error('useAdmin must be used within an AdminProvider');
-    }
+    if (!context) throw new Error('useAdmin must be used within an AdminProvider');
     return context;
 };

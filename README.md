@@ -34,101 +34,39 @@ PACT is a centralized dashboard for educators to monitor student programming pro
 - Node-cron (scheduling)
 - Octokit (GitHub API)
 
-## 🛠️ Setup & Installation
+## Setup
 
-### Prerequisites
-
-- Node.js (v18+)
-- MongoDB (local or Atlas)
-- GitHub Personal Access Token ([Get one here](https://github.com/settings/tokens))
-
-### Installation Steps
-
-1. **Clone the repository**
+Use Node.js 24 and MongoDB. Install the locked workspace dependencies and copy the server configuration.
 
 ```bash
-git clone https://github.com/dipankarchettri/PACT.git
-cd PACT
-```
-
-2. **Install dependencies**
-
-```bash
-# Install root dependencies
-npm install
-
-# Install client dependencies
-cd client && npm install
-
-# Install server dependencies
-cd ../server && npm install
-```
-
-3. **Configure environment variables**
-
-**Server** (`server/.env`):
-
-```env
-MONGODB_URI=mongodb://localhost:27017/edustat
-GITHUB_TOKEN=your_github_personal_access_token
-
-PORT=5000
-NODE_ENV=development
-```
-
-**Client** (`client/.env`):
-
-```env
-VITE_API_URL=http://localhost:5000/api
-```
-
-4. **Start MongoDB**
-
-```bash
-# If using local MongoDB
-mongod
-```
-
-5. **Run the application**
-
-From the root directory:
-
-```bash
-# Development mode (runs both client and server)
+npm ci
+cp server/.env.example server/.env
 npm run dev
 ```
 
-Or run separately:
+Open the dashboard at http://localhost:5173. Vite proxies `/api` to port 5000. Set `ADMIN_PASSWORD` in `server/.env` to use the admin console at `/admin`. A GitHub token helps avoid unauthenticated API rate limits. Set `OPENROUTER_API_KEY` to enable AI analysis.
+
+Student self-service requires an email on the student record, a `RESEND_API_KEY`, and an `OTP_FROM_EMAIL` using a verified sending domain. Admins can add or correct student email addresses from the student manager.
+
+## Production
+
+Run `npm ci` and `npm run build`, then start the API with `NODE_ENV=production npm start`. Set `MONGODB_URI` and a fresh `ADMIN_PASSWORD` of at least 16 characters on the server. Rotate any password previously supplied through `VITE_ADMIN_PASSWORD`, since versions built with that variable included it in the browser bundle.
+
+Serve the client and API from the same HTTPS origin. Use one application process because sessions, request limits, and the scheduled refresh are process-local. Set `TRUST_PROXY_HOPS` to the known hop count if running behind a trusted reverse proxy. The proxy must overwrite forwarded headers and prevent direct access to the application port. Use `GET /api/health` for readiness. It responds with HTTP 503 if MongoDB is disconnected.
+
+The dashboard and profile views expose student names, enrollment IDs, and performance data to anyone who can reach the site. Deploy behind institutional access controls unless the institution has approved making those records public. Email addresses require an admin session.
+
+## Checks
 
 ```bash
-# Terminal 1 - Server
-cd server
-npm run dev
-
-# Terminal 2 - Client
-cd client
-npm run dev
+npm run lint --workspace client
+npm test
+npm run build
 ```
 
-The application will be available at:
+To include the MongoDB integration test, set `PACT_TEST_MONGODB_URI` to an isolated test server. The test creates and removes a randomly named database on that server. It exercises student verification with a stubbed email sender.
 
-- **Frontend**: http://localhost:5173
-- **Backend**: http://localhost:5000
-
-## 🔧 API Endpoints
-
-### Students
-
-- `GET /api/students` - Get all students
-- `POST /api/students` - Create student
-- `GET /api/students/:id` - Get student by ID
-- `PUT /api/students/:id` - Update student
-- `DELETE /api/students/:id` - Delete student
-- `POST /api/students/:id/refresh` - Manually refresh student data
-
-### Health
-
-- `GET /api/health` - Server health check
+API consumers must send `X-Pact-Request: 1` on write requests. Sign in through `POST /api/admin/session` for admin operations. Students obtain a temporary profile-edit token through the email verification flow.
 
 ## 🚧 Features to be Implemented
 

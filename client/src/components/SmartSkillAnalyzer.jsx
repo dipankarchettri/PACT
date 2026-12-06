@@ -1,14 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate, useParams, useLocation } from 'react-router-dom'; // Added useLocation
 import { skillAnalysisService } from '../services/skillAnalysisService';
 import { BarChart, Bar, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar } from 'recharts';
 import { TrendingUp, Target, Award, BookOpen, Lightbulb, RefreshCw, Sparkles, ArrowLeft } from 'lucide-react'; // Added ArrowLeft
 import { motion } from 'framer-motion'; // Added motion
-import Navbar from './Navbar';
 import LoadingScreen from './LoadingScreen'; // Added LoadingScreen
 import Logo from './Logo'; // Added Logo for custom navbar if needed
 import { Button } from './ui/Button'; // Added Button
-import { Card, CardContent } from './ui/Card'; // Added Card components
 
 const COLORS = ['#8884d8', '#82ca9d', '#ffc658', '#ff7f50', '#8dd1e1', '#a4de6c', '#d0ed57', '#a4c8e0', '#ff8042', '#867ae9'];
 
@@ -145,15 +143,6 @@ const SmartSkillAnalyzer = () => {
     visible: {
       opacity: 1,
       transition: { staggerChildren: 0.1 }
-    }
-  };
-
-  const itemVariants = {
-    hidden: { y: 20, opacity: 0 },
-    visible: {
-      y: 0,
-      opacity: 1,
-      transition: { type: 'spring', stiffness: 100 }
     }
   };
 

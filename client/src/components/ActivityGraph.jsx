@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/Card';
 
 const ActivityGraph = ({ type, username, data, embedded = false }) => {
@@ -88,7 +88,7 @@ const ActivityGraph = ({ type, username, data, embedded = false }) => {
         }
     }
 
-    calendarData.forEach((day, index) => {
+    calendarData.forEach(day => {
         currentWeek.push(day);
         if (currentWeek.length === 7) {
             weeks.push(currentWeek);

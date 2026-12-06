@@ -1,8 +1,17 @@
-const { LeetCode } = require('leetcode-query');
+const { Credential, LeetCode } = require('leetcode-query');
 const axios = require('axios');
 
-// Initialize LeetCode client
-const leetcode = new LeetCode();
+let client;
+
+function getLeetCodeClient() {
+    client ??= new Credential().init()
+        .then(credential => new LeetCode(credential))
+        .catch(error => {
+            client = undefined;
+            throw error;
+        });
+    return client;
+}
 
 /**
  * Fetch LeetCode user statistics using leetcode-query package
@@ -14,6 +23,7 @@ async function fetchLeetCodeStats(username) {
 
     try {
         // Fetch user profile
+        const leetcode = await getLeetCodeClient();
         const user = await leetcode.user(username);
 
         if (!user) {
@@ -188,6 +198,7 @@ async function verifyLeetCodeUsername(username) {
     if (!username) return false;
 
     try {
+        const leetcode = await getLeetCodeClient();
         const user = await leetcode.user(username);
         return !!user?.matchedUser;
     } catch (error) {
