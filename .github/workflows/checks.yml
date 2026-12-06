@@ -1,34 +1,132 @@
-name: Checks
+name: CI and release
 
 on:
-  push:
   pull_request:
+  push:
+    branches: ['**']
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  schedule:
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: pact-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.ref_type != 'tag' }}
+
+env:
+  MONGO_IMAGE: mongo:8.0@sha256:9441accde1ef1963cd2c03f8b375d0e68fd0eec1ee087fb5735a4a688023e4f4
+  PUBLISH_IMAGE: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag') }}
+
 jobs:
   verify:
+    name: Verify application
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     services:
       mongodb:
-        image: mongo:8.0
+        image: mongo:8.0@sha256:9441accde1ef1963cd2c03f8b375d0e68fd0eec1ee087fb5735a4a688023e4f4
         ports:
-          - 27017:27017
+          - 27017/tcp
         options: >-
-          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ ping: 1 }).ok'"
+          --health-cmd "mongosh --quiet --eval 'quit(db.adminCommand({ping: 1}).ok === 1 ? 0 : 1)'"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 12
-    env:
-      PACT_TEST_MONGODB_URI: mongodb://127.0.0.1:27017
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
           cache: npm
-      - run: npm ci
+      - run: npm ci --no-audit --no-fund
+      - run: npm audit --audit-level=high
       - run: npm run lint --workspace client
       - run: npm test
-      - run: npm run build
+        env:
+          PACT_TEST_MONGODB_URI: mongodb://127.0.0.1:${{ job.services.mongodb.ports['27017'] }}
+
+  container:
+    name: Verify production container
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      archive-name: ${{ steps.archive.outputs.name }}
+    env:
+      TRIVY_IMAGE: ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Build image
+        run: docker build --pull --label "org.opencontainers.image.revision=$GITHUB_SHA" --tag pact:ci .
+      - name: Smoke-test image with MongoDB
+        run: scripts/smoke-container.sh pact:ci "$MONGO_IMAGE"
+      - name: Scan checked image
+        shell: bash
+        run: |
+          docker save --output "$RUNNER_TEMP/pact-image.tar" pact:ci
+          docker run --rm --mount "type=bind,src=$RUNNER_TEMP/pact-image.tar,dst=/pact-image.tar,readonly" \
+            "$TRIVY_IMAGE" image --input /pact-image.tar --scanners vuln \
+            --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --timeout 8m --no-progress
+      - name: Archive checked image for publishing
+        id: archive
+        if: env.PUBLISH_IMAGE == 'true'
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: |
+          gzip pact-image.tar
+          sha256sum pact-image.tar.gz > pact-image.tar.gz.sha256
+          printf 'name=pact-image-%s\n' "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - name: Upload checked image
+        if: env.PUBLISH_IMAGE == 'true'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: ${{ steps.archive.outputs.name }}
+          path: |
+            ${{ runner.temp }}/pact-image.tar.gz
+            ${{ runner.temp }}/pact-image.tar.gz.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
+  publish:
+    name: Publish to GitHub Container Registry
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag')
+    needs: [verify, container]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      packages: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: ${{ needs.container.outputs.archive-name }}
+          path: ${{ runner.temp }}/pact-release
+      - name: Publish checked image
+        working-directory: ${{ runner.temp }}/pact-release
+        shell: bash
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum --check pact-image.tar.gz.sha256
+          docker load --input pact-image.tar.gz
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          ref="$image:sha-$GITHUB_SHA"
+
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io >/dev/null' EXIT
+          docker tag pact:ci "$ref"
+          docker push "$ref"
+
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            docker tag pact:ci "$image:$GITHUB_REF_NAME"
+            docker push "$image:$GITHUB_REF_NAME"
+          fi
+
+          digest_ref=$(docker image inspect --format '{{index .RepoDigests 0}}' "$ref")
+          printf '### Published image\n\n`%s`\n' "$digest_ref" >> "$GITHUB_STEP_SUMMARY"

@@ -56,6 +56,22 @@ Serve the client and API from the same HTTPS origin. Use one application process
 
 The dashboard and profile views expose student names, enrollment IDs, and performance data to anyone who can reach the site. Deploy behind institutional access controls unless the institution has approved making those records public. Email addresses require an admin session.
 
+## CI and releases
+
+GitHub Actions verifies pull requests, branch pushes, and weekly scheduled runs. It installs locked dependencies, checks high and critical npm advisories, runs lint and MongoDB-backed tests, and builds the Node.js 24 container. The container must boot with a read-only filesystem, serve the client and health endpoint, pass the admin session smoke check, and clear the scan for fixable high and critical image advisories.
+
+Successful pushes to `main` or a version tag such as `v1.2.0` publish the exact tested Linux AMD64 image to `ghcr.io/dipankarchettri/pact`. Each image has a `sha-<full-commit-sha>` tag, and version tags also publish their version. The publish job reports the registry digest. Use that digest for deployment and keep the previous digest for rollback.
+
+For a host that already has Docker Compose and a reachable MongoDB instance, set up `server/.env` with the production settings above. Then deploy the digest from the workflow summary.
+
+```bash
+export PACT_IMAGE='ghcr.io/dipankarchettri/pact@sha256:<digest>'
+docker compose pull
+docker compose up -d --wait
+```
+
+If the package is private, authenticate Docker to GHCR with a credential that can read it before pulling. Compose binds the application to loopback on port 5000 for a local HTTPS reverse proxy. To roll back, repeat the commands with the previous digest. Registry publishing is automated. Deploying to a host requires choosing the host and configuring access there.
+
 ## Checks
 
 ```bash

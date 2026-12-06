@@ -1,0 +1,17 @@
+services:
+  pact:
+    image: "${PACT_IMAGE:?Set PACT_IMAGE to the release image by digest}"
+    restart: unless-stopped
+    env_file:
+      - "${PACT_ENV_FILE:-./server/.env}"
+    environment:
+      NODE_ENV: production
+      PORT: "5000"
+    ports:
+      - "127.0.0.1:${PACT_PORT:-5000}:5000"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    stop_grace_period: 20s
