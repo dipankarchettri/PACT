@@ -12,7 +12,7 @@
     "author": "",
     "license": "MIT",
     "dependencies": {
-        "@octokit/rest": "^20.0.2",
+        "@octokit/rest": "^22.0.1",
         "axios": "^1.13.2",
         "cheerio": "^1.1.2",
         "dotenv": "^16.3.1",
